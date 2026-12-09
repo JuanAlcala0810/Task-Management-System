@@ -1,0 +1,56 @@
+{
+  "name": "task-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "packages/contracts",
+    "apps/web",
+    "apps/api"
+  ],
+  "scripts": {
+    "dev": "npm run build --workspace=@task-management/contracts && concurrently -k -n web,api \"npm run dev --workspace=@task-management/web\" \"npm run dev --workspace=@task-management/api\"",
+    "dev:web": "npm run build --workspace=@task-management/contracts && npm run dev --workspace=@task-management/web",
+    "dev:api": "npm run build --workspace=@task-management/contracts && npm run dev --workspace=@task-management/api",
+    "build": "npm run build --workspaces --if-present",
+    "prisma:generate": "npm run prisma:generate --workspace=@task-management/api",
+    "prisma:validate": "npm run prisma:validate --workspace=@task-management/api",
+    "prisma:migrate:dev": "npm run prisma:migrate:dev --workspace=@task-management/api",
+    "prisma:migrate:deploy": "npm run prisma:migrate:deploy --workspace=@task-management/api",
+    "prisma:migrate:status": "npm run prisma:migrate:status --workspace=@task-management/api",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run build --workspace=@task-management/contracts && npm run typecheck --workspaces --if-present",
+    "test": "npm run build --workspace=@task-management/contracts && npm run test --workspaces --if-present",
+    "test:integration": "npm run test:integration --workspace=@task-management/api"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/supertest": "^7.2.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "supertest": "^7.3.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
