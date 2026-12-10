@@ -9,3 +9,6 @@ apps/api/src/generated/prisma/
 !.env.example
 npm-debug.log*
 .DS_Store
+.artifacts/
+playwright-report/
+test-results/

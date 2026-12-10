@@ -25,9 +25,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "npm run build --workspace=@task-management/contracts && npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build --workspace=@task-management/contracts && npm run typecheck --workspaces --if-present && npm run typecheck:e2e --workspace=@task-management/web",
     "test": "npm run build --workspace=@task-management/contracts && npm run test --workspaces --if-present",
-    "test:integration": "npm run build --workspace=@task-management/contracts && npm run test:integration --workspace=@task-management/api"
+    "test:integration": "npm run build --workspace=@task-management/contracts && npm run test:integration --workspace=@task-management/api",
+    "test:e2e": "npm run prisma:generate && node apps/api/scripts/deploy-test-migrations.mjs && playwright test"
   },
   "overrides": {
     "@prisma/config": {
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",

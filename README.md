@@ -1,6 +1,6 @@
 # Task Management System
 
-A professional task management application built as a modular monolith in an npm-workspaces monorepo. The API provides PostgreSQL-backed authentication and owner-scoped task management.
+A professional, responsive task management application built as a modular monolith in an npm-workspaces monorepo. The React frontend provides account access and task workflows backed by PostgreSQL, secure cookie-based refresh sessions, and owner-scoped API operations.
 
 ## Architecture
 
@@ -32,14 +32,15 @@ The web app and API remain independent workspaces. `packages/contracts` provides
 
 ## Technology stack
 
-| Area             | Technologies                                               |
-| ---------------- | ---------------------------------------------------------- |
-| Frontend         | React, TypeScript, Vite, React Router, TanStack Query, Zod |
-| Backend          | Node.js, Express, TypeScript, Zod                          |
-| Persistence      | PostgreSQL 17, Prisma ORM 7, `@prisma/adapter-pg`          |
-| Shared contracts | Zod, TypeScript                                            |
-| Quality          | ESLint, Prettier, Vitest, React Testing Library, Supertest |
-| CI               | GitHub Actions with an isolated PostgreSQL service         |
+| Area             | Technologies                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| Frontend         | React, TypeScript, Vite, React Router, TanStack Query, Zod, React Hook Form, Tailwind CSS |
+| Backend          | Node.js, Express, TypeScript, Zod                                                         |
+| Persistence      | PostgreSQL 17, Prisma ORM 7, `@prisma/adapter-pg`                                         |
+| Shared contracts | Zod, TypeScript                                                                           |
+| UI               | Radix UI, Lucide                                                                          |
+| Quality          | ESLint, Prettier, Vitest, React Testing Library, Supertest, Playwright                    |
+| CI               | GitHub Actions with an isolated PostgreSQL service                                        |
 
 ## Repository structure
 
@@ -64,10 +65,18 @@ The web app and API remain independent workspaces. `packages/contracts` provides
 │   │   ├── prisma.config.ts
 │   │   └── scripts/              # Integration database safety guard
 │   └── web/
+│       ├── e2e/                 # Browser journeys and isolated test cleanup
+│       └── src/
+│           ├── app/             # Router and authenticated workspace shell
+│           ├── components/ui/   # Shared accessible UI primitives
+│           ├── features/auth/   # Browser session and authentication forms
+│           ├── features/tasks/  # Dashboard, task workflows, and API queries
+│           └── lib/             # API transport and query-client configuration
 ├── packages/
 │   └── contracts/src/            # Shared auth, task, and health schemas/types
 ├── .env.example
 ├── compose.yaml
+├── playwright.config.ts
 └── package.json
 ```
 
@@ -87,26 +96,27 @@ Copy-Item .env.example .env
 
 The example file uses safe local-only credentials. `.env` and other environment files are ignored by Git. The API and Prisma CLI load `.env` relative to the monorepo root even when commands run from `apps/api`.
 
-| Variable                    | Local example                                                               | Purpose                                            |
-| --------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
-| `NODE_ENV`                  | `development`                                                               | API runtime environment                            |
-| `API_PORT`                  | `3001`                                                                      | Express listening port                             |
-| `WEB_ORIGIN`                | `http://localhost:5173`                                                     | Allowed web origin                                 |
-| `POSTGRES_DB`               | `task_management`                                                           | Development database created by Compose            |
-| `POSTGRES_USER`             | `task_app`                                                                  | Local database role                                |
-| `POSTGRES_PASSWORD`         | `task_app_dev_password`                                                     | Local-only database password                       |
-| `POSTGRES_PORT`             | `5432`                                                                      | Host port bound to localhost                       |
-| `DATABASE_URL`              | `postgresql://task_app:…@127.0.0.1:5432/task_management?schema=public`      | Required API and Prisma CLI connection             |
-| `TEST_DATABASE_URL`         | `postgresql://task_app:…@127.0.0.1:5432/task_management_test?schema=public` | Separate local integration-test database           |
-| `ACCESS_TOKEN_SECRET`       | Generated base64url secret, at least 43 characters                          | Signs short-lived access JWTs                      |
-| `CSRF_SECRET`               | Different generated base64url secret, at least 43 characters                | Signs double-submit CSRF tokens                    |
-| `ACCESS_TOKEN_TTL_SECONDS`  | `900`                                                                       | Access-token lifetime                              |
-| `REFRESH_TOKEN_TTL_SECONDS` | `604800`                                                                    | Absolute refresh-session lifetime                  |
-| `AUTH_TOKEN_ISSUER`         | `task-management-api`                                                       | Required JWT issuer                                |
-| `AUTH_TOKEN_AUDIENCE`       | `task-management-web`                                                       | Required JWT audience                              |
-| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000`                                                                    | Registration/login rate-limit window               |
-| `AUTH_RATE_LIMIT_MAX`       | `10`                                                                        | Registration/login attempts per window and process |
-| `TRUST_PROXY_HOPS`          | `0`                                                                         | Explicit trusted reverse-proxy hop count           |
+| Variable                    | Local example                                                               | Purpose                                                |
+| --------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `NODE_ENV`                  | `development`                                                               | API runtime environment                                |
+| `API_PORT`                  | `3001`                                                                      | Express listening port                                 |
+| `WEB_ORIGIN`                | `http://localhost:5173`                                                     | Allowed web origin                                     |
+| `POSTGRES_DB`               | `task_management`                                                           | Development database created by Compose                |
+| `POSTGRES_USER`             | `task_app`                                                                  | Local database role                                    |
+| `POSTGRES_PASSWORD`         | `task_app_dev_password`                                                     | Local-only database password                           |
+| `POSTGRES_PORT`             | `5432`                                                                      | Host port bound to localhost                           |
+| `DATABASE_URL`              | `postgresql://task_app:…@127.0.0.1:5432/task_management?schema=public`      | Required API and Prisma CLI connection                 |
+| `TEST_DATABASE_URL`         | `postgresql://task_app:…@127.0.0.1:5432/task_management_test?schema=public` | Separate local integration-test database               |
+| `ACCESS_TOKEN_SECRET`       | Generated base64url secret, at least 43 characters                          | Signs short-lived access JWTs                          |
+| `CSRF_SECRET`               | Different generated base64url secret, at least 43 characters                | Signs double-submit CSRF tokens                        |
+| `ACCESS_TOKEN_TTL_SECONDS`  | `900`                                                                       | Access-token lifetime                                  |
+| `REFRESH_TOKEN_TTL_SECONDS` | `604800`                                                                    | Absolute refresh-session lifetime                      |
+| `AUTH_TOKEN_ISSUER`         | `task-management-api`                                                       | Required JWT issuer                                    |
+| `AUTH_TOKEN_AUDIENCE`       | `task-management-web`                                                       | Required JWT audience                                  |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000`                                                                    | Registration/login rate-limit window                   |
+| `AUTH_RATE_LIMIT_MAX`       | `10`                                                                        | Registration/login attempts per window and process     |
+| `TRUST_PROXY_HOPS`          | `0`                                                                         | Explicit trusted reverse-proxy hop count               |
+| `VITE_API_BASE_URL`         | `/api/v1`                                                                   | Browser API base path; local Vite proxies to port 3001 |
 
 The API validates PostgreSQL URLs, authentication secrets, and required variables at startup. Generate separate secrets before starting the API; for example, use `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` twice and place the outputs in the ignored `.env` file. Production requires at least 32-byte base64url-formatted secrets and rejects placeholders and low-diversity values. Generate them with a cryptographically secure random source; never reuse development values in production. When `NODE_ENV=test`, `TEST_DATABASE_URL` is also required and must differ from `DATABASE_URL`.
 
@@ -177,6 +187,20 @@ npm run dev:api
 
 The API validates its secrets and database configuration at startup. The application does not open a database connection for every request. It reuses one Prisma Client and closes both the HTTP server and Prisma Client on `SIGINT` or `SIGTERM`.
 
+## Running the web application
+
+Start the web workspace independently:
+
+```powershell
+npm run dev:web
+```
+
+Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests to `http://127.0.0.1:3001`. The default `VITE_API_BASE_URL=/api/v1` keeps browser requests same-origin. For a separately hosted API, set `VITE_API_BASE_URL` to its absolute HTTP(S) API base URL and configure the API's `WEB_ORIGIN` to the exact frontend origin.
+
+The public landing page does not require a running API. Registration, login, and authenticated task workflows require the API, PostgreSQL, and applied Prisma migrations.
+
+The authenticated workspace includes an overview, task list with search/filters/sort/pagination, task detail, and create/edit/delete workflows. Task data is cached per authenticated user and cleared on logout or account changes.
+
 ## Health endpoints
 
 Liveness is independent of PostgreSQL:
@@ -193,7 +217,7 @@ Invoke-RestMethod http://localhost:3001/api/v1/health
 
 ## Authentication API
 
-The API provides registration, login, access-token verification, refresh-token rotation, logout, and CSRF-token issuance. There is no authentication UI in this milestone.
+The API provides registration, login, access-token verification, refresh-token rotation, logout, and CSRF-token issuance. The browser frontend uses these endpoints through the following session model:
 
 | Method | Endpoint                | Purpose                                                              |
 | ------ | ----------------------- | -------------------------------------------------------------------- |
@@ -204,7 +228,9 @@ The API provides registration, login, access-token verification, refresh-token r
 | `POST` | `/api/v1/auth/refresh`  | Rotate the HttpOnly refresh cookie and return a new access token     |
 | `POST` | `/api/v1/auth/logout`   | Revoke the refresh-token family and clear the cookie (`204`)         |
 
-For browser clients, first call `/csrf` with credentials enabled and send that pre-authentication token in `X-CSRF-Token` with the matching `Origin` on registration or login; keep cookies enabled (`credentials: "include"`). Authentication responses return a short-lived access token and a new session-bound CSRF token in JSON, place the refresh token only in an HttpOnly cookie, and update the readable CSRF cookie. Use the returned CSRF token for refresh and logout. Refresh rotates both the refresh and CSRF tokens. After a page reload, call `/csrf` again with credentials enabled; when a refresh cookie exists, the issued token is bound to that session. Send the access token as `Authorization: Bearer <token>` to `/me`. Mutating endpoints require exact-origin validation and a signed double-submit token bound to the hash of the current refresh cookie where a session exists.
+Before registration, login, refresh, or logout, the browser requests `/csrf` with `credentials: "include"` and sends the returned token in `X-CSRF-Token`; the browser supplies the matching `Origin`. The access token stays in memory and is sent as `Authorization: Bearer <token>` for `/me` and task requests. The browser never reads or stores the refresh token: it is held in an HttpOnly cookie. The readable CSRF cookie is not treated as a credential; its signed token is returned in JSON and is bound to the refresh-cookie hash when a session exists. Refresh rotates both tokens, and a page reload obtains a fresh CSRF token before attempting session restoration.
+
+For cross-tab session restoration, modern browsers use Web Locks to serialize refresh and BroadcastChannel to share transient access-token updates and logout notifications. Refresh tokens are never broadcast. Browsers without Web Locks fall back to per-tab single-flight coordination; simultaneous refreshes across tabs may race in those older environments.
 
 ## Task Management API
 
@@ -318,6 +344,7 @@ When the database is unreachable, it returns HTTP 503 with no connection details
 ```powershell
 npm test
 npm run test:integration
+npm run test:e2e
 npm run typecheck
 npm run lint
 npm run format:check
@@ -325,6 +352,8 @@ npm run build
 ```
 
 `npm test` runs unit and API tests without connecting to PostgreSQL. `npm run test:integration` requires the Compose database and the separate test database above. Integration tests use only `TEST_DATABASE_URL`; a safety check aborts if it is missing, remote, not suffixed `_test`, or identical to the development database. PostgreSQL-backed authentication and task tests create synthetic users and tasks only in that isolated database and clean up their own fixtures. The CI workflow starts an isolated PostgreSQL service and deploys all committed migrations against its test database before integration tests.
+
+`npm run test:e2e` is also PostgreSQL-backed. It validates that the test URL is local, ends in `_test`, and differs from the development database; deploys migrations only to `TEST_DATABASE_URL`; then starts a test-mode API and the Vite frontend and runs Chromium journeys. Install the browser once with `npx playwright install chromium` (CI installs Chromium automatically). E2E setup and teardown remove only accounts matching the reserved `m5-e2e-*@taskflow.test` synthetic-account pattern in the isolated test database. Responsive screenshots are written to the ignored `.artifacts/milestone5/` directory and uploaded by CI for visual review. The test server raises its own in-memory auth rate limit; production defaults are unchanged.
 
 ## Troubleshooting
 
@@ -352,6 +381,7 @@ npm run build
 | `npm run prisma:migrate:status` | Check migration status                           |
 | `npm test`                      | Run unit and API tests                           |
 | `npm run test:integration`      | Run PostgreSQL integration tests with safeguards |
+| `npm run test:e2e`              | Run isolated Playwright browser journeys         |
 | `npm run typecheck`             | Type-check all workspaces                        |
 | `npm run lint`                  | Run ESLint                                       |
 | `npm run format:check`          | Check Prettier formatting                        |

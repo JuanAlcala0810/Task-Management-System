@@ -57,5 +57,22 @@ jobs:
         run: npm test
       - name: PostgreSQL integration test
         run: npm run test:integration
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        env:
+          NODE_ENV: test
+          WEB_ORIGIN: http://localhost:5173
+          ACCESS_TOKEN_SECRET: playwright-only-access-secret-not-for-production-2026
+          CSRF_SECRET: playwright-only-csrf-secret-different-and-test-only-2026
+          AUTH_RATE_LIMIT_MAX: 100
+        run: npm run test:e2e
+      - name: Upload visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskflow-visual-review
+          path: .artifacts/milestone5/
+          if-no-files-found: ignore
       - name: Build
         run: npm run build
