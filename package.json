@@ -27,7 +27,7 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run build --workspace=@task-management/contracts && npm run typecheck --workspaces --if-present",
     "test": "npm run build --workspace=@task-management/contracts && npm run test --workspaces --if-present",
-    "test:integration": "npm run test:integration --workspace=@task-management/api"
+    "test:integration": "npm run build --workspace=@task-management/contracts && npm run test:integration --workspace=@task-management/api"
   },
   "overrides": {
     "@prisma/config": {
@@ -52,5 +52,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "argon2@0.45.2": true
   }
 }

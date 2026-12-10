@@ -1,5 +1,16 @@
 import type { ErrorRequestHandler } from "express";
 
+export class ApiError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 function getClientErrorStatus(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null || !("status" in error)) {
     return undefined;
@@ -12,6 +23,13 @@ function getClientErrorStatus(error: unknown): number | undefined {
 export const errorHandler: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
     next(error);
+    return;
+  }
+
+  if (error instanceof ApiError) {
+    response.status(error.statusCode).json({
+      error: { code: error.code, message: error.message },
+    });
     return;
   }
 

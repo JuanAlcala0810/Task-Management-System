@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { environmentSchema } from "./env.js";
+
+const accessSecret = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const csrfSecret = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+
+describe("environment secret validation", () => {
+  it("keeps the normal authentication rate limit at ten attempts per window", () => {
+    const result = environmentSchema.parse({
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: accessSecret,
+      CSRF_SECRET: csrfSecret,
+    });
+
+    expect(result.AUTH_RATE_LIMIT_MAX).toBe(10);
+    expect(result.AUTH_RATE_LIMIT_WINDOW_MS).toBe(15 * 60 * 1000);
+  });
+
+  it("accepts distinct generated-format signing secrets in production", () => {
+    const result = environmentSchema.safeParse({
+      NODE_ENV: "production",
+      WEB_ORIGIN: "https://app.example",
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: accessSecret,
+      CSRF_SECRET: csrfSecret,
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects placeholder and low-diversity signing secrets", () => {
+    const placeholder = environmentSchema.safeParse({
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: "replace_with_a_generated_random_32_byte_or_longer_secret",
+      CSRF_SECRET: csrfSecret,
+    });
+    const lowDiversity = environmentSchema.safeParse({
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: "a".repeat(64),
+      CSRF_SECRET: csrfSecret,
+    });
+
+    expect(placeholder.success).toBe(false);
+    expect(lowDiversity.success).toBe(false);
+  });
+
+  it("rejects short or non-base64url secrets in production", () => {
+    const shortSecret = environmentSchema.safeParse({
+      NODE_ENV: "production",
+      WEB_ORIGIN: "https://app.example",
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: "short-but-diverse-secret-value-123456",
+      CSRF_SECRET: csrfSecret,
+    });
+    const invalidFormat = environmentSchema.safeParse({
+      NODE_ENV: "production",
+      WEB_ORIGIN: "https://app.example",
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: `${accessSecret}=`,
+      CSRF_SECRET: csrfSecret,
+    });
+
+    expect(shortSecret.success).toBe(false);
+    expect(invalidFormat.success).toBe(false);
+  });
+});

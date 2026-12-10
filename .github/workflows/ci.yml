@@ -45,6 +45,8 @@ jobs:
         run: npm run prisma:validate
       - name: Generate Prisma Client
         run: npm run prisma:generate
+      - name: Deploy migrations to isolated integration database
+        run: DATABASE_URL="$TEST_DATABASE_URL" npm run prisma:migrate:deploy
       - name: Type-check
         run: npm run typecheck
       - name: Lint
