@@ -4,7 +4,7 @@ import {
   type CreateTaskRequest,
   type TaskResponse,
   type UpdateTaskRequest,
-} from "@task-management/contracts";
+} from "@task-management/contracts/task";
 import { ArrowRight, CheckCheck, CircleDashed, Clock3, ListTodo } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";

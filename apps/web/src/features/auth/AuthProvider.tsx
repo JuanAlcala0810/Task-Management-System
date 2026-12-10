@@ -6,7 +6,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import type { LoginRequest, RegisterRequest } from "@task-management/contracts";
 import {
   getSessionSnapshot,
@@ -18,8 +17,13 @@ import {
 } from "./session.js";
 import { AuthContext, type AuthContextValue } from "./AuthContext.js";
 
+async function clearTaskQueryCache(): Promise<void> {
+  const { queryClient } = await import("../../lib/query/queryClient.js");
+  await queryClient.cancelQueries();
+  queryClient.clear();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
   const snapshot = useSyncExternalStore(
     subscribeToSession,
     getSessionSnapshot,
@@ -34,39 +38,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const userId = snapshot.user?.id ?? null;
     if (previousUserId.current !== null && previousUserId.current !== userId) {
-      void queryClient.cancelQueries();
-      queryClient.clear();
+      void clearTaskQueryCache();
     }
     previousUserId.current = userId;
-  }, [queryClient, snapshot.user?.id]);
+  }, [snapshot.user?.id]);
 
-  const login = useCallback(
-    async (credentials: LoginRequest) => {
-      const previousId = getSessionSnapshot().user?.id;
-      const user = await loginSession(credentials);
-      if (previousId && previousId !== user.id) {
-        queryClient.clear();
-      }
-    },
-    [queryClient],
-  );
+  const login = useCallback(async (credentials: LoginRequest) => {
+    const previousId = getSessionSnapshot().user?.id;
+    const user = await loginSession(credentials);
+    if (previousId && previousId !== user.id) {
+      await clearTaskQueryCache();
+    }
+  }, []);
 
-  const register = useCallback(
-    async (credentials: RegisterRequest) => {
-      const previousId = getSessionSnapshot().user?.id;
-      const user = await registerSession(credentials);
-      if (previousId && previousId !== user.id) {
-        queryClient.clear();
-      }
-    },
-    [queryClient],
-  );
+  const register = useCallback(async (credentials: RegisterRequest) => {
+    const previousId = getSessionSnapshot().user?.id;
+    const user = await registerSession(credentials);
+    if (previousId && previousId !== user.id) {
+      await clearTaskQueryCache();
+    }
+  }, []);
 
   const logout = useCallback(async () => {
-    await queryClient.cancelQueries();
-    queryClient.clear();
+    await clearTaskQueryCache();
     return logoutSession();
-  }, [queryClient]);
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({

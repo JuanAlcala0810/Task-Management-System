@@ -8,7 +8,7 @@ import {
   registerRequestSchema,
   type LoginRequest,
   type RegisterRequest,
-} from "@task-management/contracts";
+} from "@task-management/contracts/auth";
 import { requestApi } from "../../lib/api/transport.js";
 
 export async function fetchCsrfToken(signal?: AbortSignal) {

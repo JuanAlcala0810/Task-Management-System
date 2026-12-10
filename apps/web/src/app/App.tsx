@@ -1,10 +1,8 @@
-import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { AuthProvider } from "../features/auth/AuthProvider.js";
 import { GuestRoute, ProtectedRoute } from "../features/auth/AuthRoutes.js";
 import { LoadingState } from "../components/ui/Feedback.js";
-import { queryClient } from "../lib/query/queryClient.js";
 
 const AppLayout = lazy(async () => ({
   default: (await import("./AppLayout.js")).AppLayout,
@@ -65,12 +63,10 @@ const router = createBrowserRouter([
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <Suspense fallback={<LoadingState label="Loading TaskFlow…" />}>
-          <RouterProvider router={router} />
-        </Suspense>
-      </AuthProvider>
-    </QueryClientProvider>
+    <AuthProvider>
+      <Suspense fallback={<LoadingState label="Loading TaskFlow…" />}>
+        <RouterProvider router={router} />
+      </Suspense>
+    </AuthProvider>
   );
 }

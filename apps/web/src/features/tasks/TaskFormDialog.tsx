@@ -5,7 +5,7 @@ import {
   type CreateTaskRequest,
   type TaskResponse,
   type UpdateTaskRequest,
-} from "@task-management/contracts";
+} from "@task-management/contracts/task";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";

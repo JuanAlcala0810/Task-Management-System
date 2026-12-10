@@ -7,7 +7,7 @@ import {
   type CreateTaskRequest,
   type TaskResponse,
   type UpdateTaskRequest,
-} from "@task-management/contracts";
+} from "@task-management/contracts/task";
 import { useEffect, useMemo, useState } from "react";
 import type { z } from "zod";
 import { Button } from "../../components/ui/Button.js";

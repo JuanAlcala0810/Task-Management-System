@@ -4,7 +4,7 @@ import {
   type CreateTaskRequest,
   type TaskResponse,
   type UpdateTaskRequest,
-} from "@task-management/contracts";
+} from "@task-management/contracts/task";
 import { ArrowLeft, CalendarDays, Clock3, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";

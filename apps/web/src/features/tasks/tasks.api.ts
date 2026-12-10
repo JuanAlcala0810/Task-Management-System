@@ -7,7 +7,7 @@ import {
   type TaskId,
   type TaskListQuery,
   type UpdateTaskRequest,
-} from "@task-management/contracts";
+} from "@task-management/contracts/task";
 import { z } from "zod";
 import { protectedRequest } from "../../lib/api/client.js";
 

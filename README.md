@@ -201,6 +201,24 @@ The public landing page does not require a running API. Registration, login, and
 
 The authenticated workspace includes an overview, task list with search/filters/sort/pagination, task detail, and create/edit/delete workflows. Task data is cached per authenticated user and cleared on logout or account changes.
 
+## Frontend bundle performance
+
+The web build sets `NODE_ENV=production` in its own build process before loading Vite. The root `.env` uses `NODE_ENV=development` for the API; without this build-time override, React's development renderer and JSX runtime were included in the production bundle. The Vite development server is unchanged.
+
+The initial measurement used commit `cd359fed6280b3d576545f206425df65ec0e2de4` in an isolated worktree. Both builds used production mode and the same locked dependencies. Browser sizes were collected from Chromium resource timing against gzip-served production assets (`encodedBodySize` is compressed response-body bytes; `decodedBodySize` is uncompressed bytes). The dashboard measurement used a restored session and one synthetic task. These are local byte measurements, not timing or real-world performance claims.
+
+| Measurement                        |                                           Baseline |                                          Optimized |                        Change |
+| ---------------------------------- | -------------------------------------------------: | -------------------------------------------------: | ----------------------------: |
+| Largest entry JavaScript           |                     443,908 B raw / 135,672 B gzip |                     416,495 B raw / 127,877 B gzip |        -6.2% raw / -5.7% gzip |
+| All JavaScript chunks              |                     598,859 B raw / 186,923 B gzip |                     599,184 B raw / 188,031 B gzip |        +0.1% raw / +0.6% gzip |
+| Login route JavaScript             |  6 requests; 493,631 B decoded / 153,244 B encoded |  6 requests; 466,218 B decoded / 145,438 B encoded | -5.6% decoded / -5.1% encoded |
+| Authenticated dashboard JavaScript | 11 requests; 572,590 B decoded / 177,409 B encoded | 13 requests; 572,915 B decoded / 178,509 B encoded | +0.1% decoded / +0.6% encoded |
+| CSS output                         |                        34,334 B raw / 8,602 B gzip |                        34,334 B raw / 8,602 B gzip |                     unchanged |
+
+The login route sends the same six JavaScript assets in both builds, but no longer needs the query provider/client or task-only contract schemas. The authenticated layout now owns the existing query provider, and auth code loads the existing query-client singleton only when it needs to clear the task cache. Tree-shakeable `./auth` and `./task` contract exports avoid pulling unrelated schemas through the shared root barrel; the schemas themselves remain shared and unchanged. Existing route-level lazy loading is preserved.
+
+The entry chunk is now below Vite's 500 kB warning threshold without changing that threshold. The earlier 660.44 kB local build was not a valid production baseline: it included React development-only code because the API's development `NODE_ENV` leaked into the frontend build. Total emitted JavaScript is slightly larger across two extra chunks, and dashboard transfer is effectively unchanged with two additional requests. Further chunk tuning is deferred unless production measurements justify it.
+
 ## Health endpoints
 
 Liveness is independent of PostgreSQL:

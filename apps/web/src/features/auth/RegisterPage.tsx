@@ -3,7 +3,10 @@ import { Eye, EyeOff, ListChecks, LockKeyhole, Mail } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
-import { registerRequestSchema, type RegisterRequest } from "@task-management/contracts";
+import {
+  registerRequestSchema,
+  type RegisterRequest,
+} from "@task-management/contracts/auth";
 import { z } from "zod";
 import { Button } from "../../components/ui/Button.js";
 import { FormField } from "../../components/ui/FormField.js";
