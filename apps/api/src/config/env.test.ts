@@ -99,4 +99,22 @@ describe("environment secret validation", () => {
       expect.objectContaining({ success: false }),
     ]);
   });
+
+  it("uses a host-provided PORT before the local API_PORT fallback", () => {
+    const baseEnvironment = {
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: accessSecret,
+      CSRF_SECRET: csrfSecret,
+    };
+
+    const localConfiguration = environmentSchema.parse({
+      ...baseEnvironment,
+      API_PORT: 3001,
+    });
+    expect(localConfiguration.API_PORT).toBe(3001);
+    expect(localConfiguration.PORT).toBeUndefined();
+    expect(
+      environmentSchema.parse({ ...baseEnvironment, PORT: 8080, API_PORT: 3001 }),
+    ).toMatchObject({ PORT: 8080, API_PORT: 3001 });
+  });
 });

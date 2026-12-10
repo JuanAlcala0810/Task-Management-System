@@ -2,8 +2,9 @@ import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./database/prisma.js";
 
-const server = app.listen(env.API_PORT, () => {
-  console.info(`API listening on port ${env.API_PORT}`);
+const port = env.PORT ?? env.API_PORT;
+const server = app.listen(port, () => {
+  console.info(`API listening on port ${port}`);
 });
 
 server.on("error", (error: Error) => {

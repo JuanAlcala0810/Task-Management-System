@@ -76,3 +76,5 @@ jobs:
           if-no-files-found: ignore
       - name: Build
         run: npm run build
+      - name: Build production container
+        run: docker build --tag task-management-system:ci .

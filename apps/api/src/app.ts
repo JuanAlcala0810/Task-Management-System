@@ -1,3 +1,5 @@
+import { extname, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -54,6 +56,46 @@ export function createApp(checkDatabase: () => Promise<void> = checkDatabaseConn
 
   app.use("/api/v1/auth", createAuthRouter());
   app.use("/api/v1/tasks", createTaskRouter());
+
+  app.use("/api", (_request, response) => {
+    response.status(404).json({ error: { message: "Not found" } });
+  });
+
+  if (env.NODE_ENV === "production") {
+    const webDistPath = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+    app.use(
+      express.static(webDistPath, {
+        index: false,
+        setHeaders(response, assetPath) {
+          const webAssetPath = relative(webDistPath, assetPath);
+          response.setHeader(
+            "Cache-Control",
+            webAssetPath.startsWith(`assets${sep}`)
+              ? "public, max-age=31536000, immutable"
+              : "no-cache",
+          );
+        },
+      }),
+    );
+
+    app.get(/.*/, (request, response, next) => {
+      if (request.path.startsWith("/assets/") || extname(request.path) !== "") {
+        next();
+        return;
+      }
+
+      response.setHeader("Cache-Control", "no-cache");
+      response.sendFile(
+        fileURLToPath(new URL("../../web/dist/index.html", import.meta.url)),
+        { cacheControl: false },
+        (error) => {
+          if (error) {
+            next(error);
+          }
+        },
+      );
+    });
+  }
 
   app.use((_request, response) => {
     response.status(404).json({ error: { message: "Not found" } });

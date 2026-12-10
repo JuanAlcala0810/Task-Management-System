@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+apps/api/src/generated/prisma
+.artifacts
+playwright-report
+test-results
+.env
+.env.*
+!.env.example
+npm-debug.log*
