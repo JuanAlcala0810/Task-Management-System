@@ -37,15 +37,15 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, nex
   const statusCode = clientErrorStatus ?? 500;
 
   if (statusCode >= 500) {
-    console.error("Unhandled API error:", error);
+    console.error("Unhandled API error.");
   }
 
   const message =
     statusCode >= 500
       ? "Internal server error"
-      : error instanceof Error
-        ? error.message
-        : "Request failed";
+      : statusCode === 413
+        ? "Request body is too large."
+        : "Request could not be processed.";
 
   response.status(statusCode).json({ error: { message } });
 };

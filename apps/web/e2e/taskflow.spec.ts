@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 const password = "M5-e2e-safe-password-2026";
@@ -18,14 +19,28 @@ async function registerAccount(page: Page, email: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Good to see you");
 }
 
-async function createTask(page: Page, title: string): Promise<void> {
+async function createTask(page: Page, title: string, dueDate?: string): Promise<void> {
   await page.getByRole("button", { name: /New task/ }).click();
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Description").fill("Synthetic task for browser verification.");
   await page.getByLabel("Status").selectOption("TODO");
   await page.getByLabel("Priority").selectOption("HIGH");
+  if (dueDate) {
+    await page.getByLabel("Due date and time").fill(dueDate);
+  }
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
+}
+
+async function expectDashboardCounts(
+  page: Page,
+  expected: [string, string, string, string],
+): Promise<void> {
+  const counts = page
+    .getByRole("region", { name: "Task overview" })
+    .getByRole("article")
+    .locator("strong");
+  await expect(counts).toHaveText(expected);
 }
 
 test("registers, manages, filters, and deletes an owned task", async ({ page }) => {
@@ -35,6 +50,7 @@ test("registers, manages, filters, and deletes an owned task", async ({ page }) 
     page.getByRole("heading", { name: "Sign in to your workspace" }),
   ).toBeVisible();
   await registerAccount(page, email);
+  await expectDashboardCounts(page, ["0", "0", "0", "0"]);
 
   const newTaskButton = page.getByRole("button", { name: /New task/ });
   await newTaskButton.click();
@@ -52,21 +68,28 @@ test("registers, manages, filters, and deletes an owned task", async ({ page }) 
   await page.goto("/login");
   await expect(page).toHaveURL(/\/app$/);
 
-  await createTask(page, "Review quarterly roadmap");
+  await createTask(page, "Review quarterly roadmap", "2026-12-10T12:30");
+  await expectDashboardCounts(page, ["1", "1", "0", "0"]);
 
   await page.getByRole("link", { name: "Review quarterly roadmap" }).click();
   await expect(
     page.getByRole("heading", { name: "Review quarterly roadmap" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Due date and time")).not.toHaveValue("");
   await page.getByLabel("Title").fill("Finalize quarterly roadmap");
   await page.getByLabel("Status").selectOption("IN_PROGRESS");
   await page.getByLabel("Priority").selectOption("MEDIUM");
+  await page.getByLabel("Due date and time").fill("");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(
     page.getByRole("heading", { name: "Finalize quarterly roadmap" }),
   ).toBeVisible();
   await expect(page.getByText("In progress")).toBeVisible();
+  await expect(page.getByText("No due date")).toBeVisible();
+
+  await page.goto("/app");
+  await expectDashboardCounts(page, ["1", "0", "1", "0"]);
 
   await page.goto("/app/tasks");
   const search = page.getByRole("searchbox", { name: "Search tasks" });
@@ -111,6 +134,11 @@ test("registers, manages, filters, and deletes an owned task", async ({ page }) 
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(
     page.getByRole("heading", { name: "Your task list is ready" }),
+  ).toBeVisible();
+  await page.goto("/app");
+  await expectDashboardCounts(page, ["0", "0", "0", "0"]);
+  await expect(
+    page.getByRole("heading", { name: "A little space for what’s next" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
@@ -166,4 +194,65 @@ test("isolates task data and coordinates refresh across restored tabs", async ({
     await otherContext.close();
     await restoredContext.close();
   }
+});
+
+test("checks accessibility on guest, authenticated, dialog, and mobile views", async ({
+  page,
+}) => {
+  const violations: string[] = [];
+  const scan = async (view: string, include?: string) => {
+    const builder = new AxeBuilder({ page }).withTags([
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "best-practice",
+    ]);
+    if (include) {
+      builder.include(include);
+    }
+    const result = await builder.analyze();
+    violations.push(
+      ...result.violations.map(
+        (violation) =>
+          `${view}: ${violation.id} (${violation.impact ?? "unknown"}) - ${violation.help}; ${violation.nodes
+            .map((node) => `${node.target.join(", ")}: ${node.failureSummary ?? ""}`)
+            .join(" | ")}`,
+      ),
+    );
+  };
+
+  await page.goto("/login");
+  await expect(
+    page.getByRole("heading", { name: "Sign in to your workspace" }),
+  ).toBeVisible();
+  await scan("login");
+
+  await page.goto("/register");
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await scan("registration");
+
+  await registerAccount(page, syntheticEmail());
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Good to see you");
+  await scan("dashboard");
+
+  await page.goto("/app/tasks");
+  await expect(
+    page.getByRole("heading", { name: "Your task list is ready" }),
+  ).toBeVisible();
+  await scan("task list");
+
+  await page.getByRole("button", { name: /New task/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a task" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("opacity", "1");
+  await scan("task creation dialog", '[role="dialog"]');
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible();
+  await scan("mobile navigation");
+
+  expect(violations, "axe-core violations by view").toEqual([]);
 });

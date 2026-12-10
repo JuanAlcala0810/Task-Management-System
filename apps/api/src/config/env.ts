@@ -29,22 +29,30 @@ export const environmentSchema = z
       .string()
       .url()
       .default("http://localhost:5173")
-      .refine(
-        (value) => new URL(value).origin === value,
-        "Must be an origin without a path.",
-      ),
+      .refine((value) => {
+        if (!URL.canParse(value)) {
+          return false;
+        }
+
+        const origin = new URL(value);
+        return ["http:", "https:"].includes(origin.protocol) && origin.origin === value;
+      }, "Must be an HTTP(S) origin without a path."),
     DATABASE_URL: z
       .string()
       .url()
       .refine(
-        (value) => ["postgres:", "postgresql:"].includes(new URL(value).protocol),
+        (value) =>
+          URL.canParse(value) &&
+          ["postgres:", "postgresql:"].includes(new URL(value).protocol),
         "Must be a PostgreSQL connection URL.",
       ),
     TEST_DATABASE_URL: z
       .string()
       .url()
       .refine(
-        (value) => ["postgres:", "postgresql:"].includes(new URL(value).protocol),
+        (value) =>
+          URL.canParse(value) &&
+          ["postgres:", "postgresql:"].includes(new URL(value).protocol),
         "Must be a PostgreSQL connection URL.",
       )
       .optional(),
@@ -90,6 +98,7 @@ export const environmentSchema = z
 
     if (
       configuration.NODE_ENV === "production" &&
+      URL.canParse(configuration.WEB_ORIGIN) &&
       new URL(configuration.WEB_ORIGIN).protocol !== "https:"
     ) {
       context.addIssue({

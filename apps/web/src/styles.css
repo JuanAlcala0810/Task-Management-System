@@ -975,7 +975,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 12px;
   padding: 0 11px;
-  color: #77798c;
+  color: #66677c;
   border-radius: 9px;
   font-size: 12px;
   font-weight: 590;
@@ -1154,7 +1154,7 @@ textarea:focus-visible {
 }
 
 .workspace-footer span:first-child {
-  color: #747589;
+  color: #66677c;
   font-weight: 700;
 }
 
@@ -1321,7 +1321,7 @@ textarea:focus-visible {
   min-width: 0;
   flex-direction: column;
   gap: 6px;
-  color: #77798d;
+  color: #66677c;
   font-size: 9px;
   font-weight: 620;
 }
@@ -1769,7 +1769,7 @@ textarea:focus-visible {
 
 .dialog-description {
   margin-top: 6px;
-  color: #898a9b;
+  color: #66677c;
   font-size: 10px;
   line-height: 1.55;
 }

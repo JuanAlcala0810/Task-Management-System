@@ -27,7 +27,7 @@ export function createApp(checkDatabase: () => Promise<void> = checkDatabaseConn
     }),
   );
   app.use(cookieParser());
-  app.use(express.json());
+  app.use(express.json({ limit: "100kb" }));
 
   app.get("/api/v1/health", (_request, response) => {
     const healthResponse: HealthResponse = { status: "ok" };
@@ -42,8 +42,8 @@ export function createApp(checkDatabase: () => Promise<void> = checkDatabaseConn
         database: "available",
       });
       response.status(200).json(readinessResponse);
-    } catch (error) {
-      console.error("Database readiness check failed:", error);
+    } catch {
+      console.error("Database readiness check failed.");
       const readinessResponse = databaseReadinessResponseSchema.parse({
         status: "not_ready",
         database: "unavailable",

@@ -63,4 +63,40 @@ describe("environment secret validation", () => {
     expect(shortSecret.success).toBe(false);
     expect(invalidFormat.success).toBe(false);
   });
+
+  it("requires a precise HTTPS origin in production", () => {
+    const invalidOrigins = ["*", "https://app.example/path", "http://app.example"];
+    const results = invalidOrigins.map((WEB_ORIGIN) =>
+      environmentSchema.safeParse({
+        NODE_ENV: "production",
+        WEB_ORIGIN,
+        DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+        ACCESS_TOKEN_SECRET: accessSecret,
+        CSRF_SECRET: csrfSecret,
+      }),
+    );
+
+    expect(results.every((result) => !result.success)).toBe(true);
+  });
+
+  it("accepts only bounded integer proxy-hop counts", () => {
+    const baseEnvironment = {
+      DATABASE_URL: "postgresql://task_app:password@localhost:5432/task_management",
+      ACCESS_TOKEN_SECRET: accessSecret,
+      CSRF_SECRET: csrfSecret,
+    };
+
+    expect(
+      environmentSchema.parse({ ...baseEnvironment, TRUST_PROXY_HOPS: 2 }),
+    ).toMatchObject({ TRUST_PROXY_HOPS: 2 });
+    expect(
+      [-1, 1.5, 6].map((TRUST_PROXY_HOPS) =>
+        environmentSchema.safeParse({ ...baseEnvironment, TRUST_PROXY_HOPS }),
+      ),
+    ).toEqual([
+      expect.objectContaining({ success: false }),
+      expect.objectContaining({ success: false }),
+      expect.objectContaining({ success: false }),
+    ]);
+  });
 });
