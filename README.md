@@ -240,7 +240,7 @@ docker run --rm --name task-management-system `
 
 The container serves deep links such as `/login` and `/app/tasks` from the SPA, returns JSON 404 responses for unknown `/api` paths, and does not return the SPA document for missing assets. Production deployment, TLS configuration, and provider-specific operations remain the operator's responsibility.
 
-See the provider-neutral [deployment guide](./docs/deployment.md) for release sequencing, health probes, proxy configuration, and operational limitations.
+See the provider-neutral [deployment guide](./docs/deployment.md) for release sequencing, health probes, proxy configuration, and operational limitations. The [portfolio overview](./docs/portfolio.md) summarizes the architecture, product scope, verification, and local synthetic screenshots.
 
 ## Frontend bundle performance
 

@@ -21,14 +21,15 @@ async function registerAccount(page: Page, email: string): Promise<void> {
 
 async function createTask(page: Page, title: string, dueDate?: string): Promise<void> {
   await page.getByRole("button", { name: /New task/ }).click();
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Description").fill("Synthetic task for browser verification.");
-  await page.getByLabel("Status").selectOption("TODO");
-  await page.getByLabel("Priority").selectOption("HIGH");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByLabel("Description").fill("Synthetic task for browser verification.");
+  await dialog.getByLabel("Status").selectOption("TODO");
+  await dialog.getByLabel("Priority").selectOption("HIGH");
   if (dueDate) {
-    await page.getByLabel("Due date and time").fill(dueDate);
+    await dialog.getByLabel("Due date and time").fill(dueDate);
   }
-  await page.getByRole("button", { name: "Create task" }).click();
+  await dialog.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 }
 
@@ -255,4 +256,78 @@ test("checks accessibility on guest, authenticated, dialog, and mobile views", a
   await scan("mobile navigation");
 
   expect(violations, "axe-core violations by view").toEqual([]);
+});
+
+test("captures sanitized portfolio screenshots", async ({ page }) => {
+  const screenshotDirectory = resolve(process.cwd(), ".artifacts", "portfolio");
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await page.goto("/login");
+  await expect(
+    page.getByRole("heading", { name: "Sign in to your workspace" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "login.png"),
+    fullPage: true,
+  });
+
+  await page.goto("/register");
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "registration.png"),
+    fullPage: true,
+  });
+
+  await registerAccount(
+    page,
+    `m5-e2e-portfolio-${randomUUID().slice(0, 6)}@taskflow.test`,
+  );
+  await page.goto("/app/tasks");
+  await expect(
+    page.getByRole("heading", { name: "Your task list is ready" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "tasks-empty.png"),
+    fullPage: true,
+  });
+
+  await page.getByRole("button", { name: /New task/ }).click();
+  const createDialog = page.getByRole("dialog");
+  await expect(createDialog).toBeVisible();
+  await expect(createDialog).toHaveCSS("opacity", "1");
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "task-create.png"),
+    fullPage: true,
+  });
+  await page.keyboard.press("Escape");
+
+  const taskTitle = "Prepare quarterly product launch";
+  await createTask(page, taskTitle, "2026-12-10T12:30");
+  await page.goto("/app");
+  await expectDashboardCounts(page, ["1", "1", "0", "0"]);
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "dashboard-desktop.png"),
+    fullPage: true,
+  });
+
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.goto("/app");
+  await expectDashboardCounts(page, ["1", "1", "0", "0"]);
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "dashboard-mobile.png"),
+    fullPage: true,
+  });
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/app/tasks");
+  await page.getByRole("link", { name: taskTitle }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  const editDialog = page.getByRole("dialog");
+  await expect(editDialog).toBeVisible();
+  await expect(editDialog).toHaveCSS("opacity", "1");
+  await page.screenshot({
+    path: resolve(screenshotDirectory, "task-edit.png"),
+    fullPage: true,
+  });
 });
