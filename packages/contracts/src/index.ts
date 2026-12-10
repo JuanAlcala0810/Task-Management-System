@@ -20,3 +20,23 @@ export type {
   RefreshResponse,
   RegisterRequest,
 } from "./auth.js";
+export {
+  createTaskRequestSchema,
+  taskIdSchema,
+  taskListQuerySchema,
+  taskListResponseSchema,
+  taskPrioritySchema,
+  taskResponseSchema,
+  taskStatusSchema,
+  updateTaskRequestSchema,
+} from "./task.js";
+export type {
+  CreateTaskRequest,
+  TaskId,
+  TaskListQuery,
+  TaskListResponse,
+  TaskPriority,
+  TaskResponse,
+  TaskStatus,
+  UpdateTaskRequest,
+} from "./task.js";

@@ -10,6 +10,7 @@ import { checkDatabaseConnection } from "./database/prisma.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createTaskRouter } from "./modules/tasks/task.routes.js";
 
 export function createApp(checkDatabase: () => Promise<void> = checkDatabaseConnection) {
   const app = express();
@@ -21,7 +22,7 @@ export function createApp(checkDatabase: () => Promise<void> = checkDatabaseConn
     cors({
       origin: env.WEB_ORIGIN,
       credentials: true,
-      methods: ["GET", "POST", "OPTIONS"],
+      methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Authorization", "Content-Type", "X-CSRF-Token"],
     }),
   );
@@ -52,6 +53,7 @@ export function createApp(checkDatabase: () => Promise<void> = checkDatabaseConn
   });
 
   app.use("/api/v1/auth", createAuthRouter());
+  app.use("/api/v1/tasks", createTaskRouter());
 
   app.use((_request, response) => {
     response.status(404).json({ error: { message: "Not found" } });

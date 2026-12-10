@@ -1,6 +1,6 @@
 # Task Management System
 
-A professional task management application built as a modular monolith in an npm-workspaces monorepo. The API now provides a PostgreSQL-backed authentication and session foundation. Task-management features remain out of scope.
+A professional task management application built as a modular monolith in an npm-workspaces monorepo. The API provides PostgreSQL-backed authentication and owner-scoped task management.
 
 ## Architecture
 
@@ -10,7 +10,7 @@ Browser
        │ REST / JSON
        ▼
   Express + TypeScript (/api/v1)
-       │ auth, health/readiness
+       │ auth, tasks, health/readiness
        ▼
   Prisma Client 7 + PostgreSQL driver adapter
        │
@@ -24,6 +24,8 @@ The web app and API remain independent workspaces. `packages/contracts` provides
 - Prisma ORM and Prisma Client are pinned to **7.10.1** and use Prisma's `prisma-client` generator, an explicit output directory, and `prisma.config.ts`.
 - Prisma 7 requires a driver adapter for PostgreSQL, so the API uses `@prisma/adapter-pg`.
 - The Prisma schema includes `User` and `RefreshToken` session models, introduced by a committed timestamped migration. Use Prisma migrations for schema changes and `migrate deploy` in deployment; do not use `db push` as a migration strategy.
+- Tasks belong to one user and are deleted when that user is deleted (`ON DELETE CASCADE`). Task timestamps use PostgreSQL `TIMESTAMPTZ(3)`. Owner-scoped indexes cover common filters and sort columns.
+- Task status enum order is `TODO`, `IN_PROGRESS`, `DONE`; priority enum order is `LOW`, `MEDIUM`, `HIGH`. These database enum orders define ascending/descending enum sorting.
 - Development uses `task_management`; integration tests use a separate local database whose name must end in `_test`. Integration tests use only `TEST_DATABASE_URL` and create/clean up synthetic test accounts there.
 - Refresh-token values are stored only as SHA-256 hashes in PostgreSQL. Token rotation is transactional, retains the original family's absolute expiry, and revokes the family if a rotated token is replayed.
 - PostgreSQL data is stored in the existing named Compose volume. The host port is bound to `127.0.0.1`.
@@ -56,13 +58,14 @@ The web app and API remain independent workspaces. `packages/contracts` provides
 │   │   │   ├── database/         # Shared Prisma Client and connectivity check
 │   │   │   ├── middleware/       # Centralized HTTP error handling
 │   │   │   ├── modules/auth/     # Authentication and refresh-session lifecycle
+│   │   │   ├── modules/tasks/    # Owner-scoped task REST API
 │   │   │   ├── app.ts            # Express configuration and routes
 │   │   │   └── server.ts         # Listener and graceful shutdown
 │   │   ├── prisma.config.ts
 │   │   └── scripts/              # Integration database safety guard
 │   └── web/
 ├── packages/
-│   └── contracts/src/            # Shared schemas and inferred types
+│   └── contracts/src/            # Shared auth, task, and health schemas/types
 ├── .env.example
 ├── compose.yaml
 └── package.json
@@ -144,7 +147,7 @@ npm run prisma:generate
 npm run prisma:migrate:status
 ```
 
-The initial authentication migration is already committed and should be applied to a newly provisioned database with:
+The committed authentication and task migrations should be applied to a newly provisioned database with:
 
 ```powershell
 npm run prisma:migrate:deploy
@@ -203,6 +206,87 @@ The API provides registration, login, access-token verification, refresh-token r
 
 For browser clients, first call `/csrf` with credentials enabled and send that pre-authentication token in `X-CSRF-Token` with the matching `Origin` on registration or login; keep cookies enabled (`credentials: "include"`). Authentication responses return a short-lived access token and a new session-bound CSRF token in JSON, place the refresh token only in an HttpOnly cookie, and update the readable CSRF cookie. Use the returned CSRF token for refresh and logout. Refresh rotates both the refresh and CSRF tokens. After a page reload, call `/csrf` again with credentials enabled; when a refresh cookie exists, the issued token is bound to that session. Send the access token as `Authorization: Bearer <token>` to `/me`. Mutating endpoints require exact-origin validation and a signed double-submit token bound to the hash of the current refresh cookie where a session exists.
 
+## Task Management API
+
+Task endpoints require `Authorization: Bearer <access-token>`. They do not authenticate from refresh cookies and do not require CSRF tokens: authorization uses an explicitly supplied Bearer token rather than ambient browser cookies. Task responses and errors include `Cache-Control: no-store`.
+
+| Method   | Endpoint            | Purpose                                     |
+| -------- | ------------------- | ------------------------------------------- |
+| `POST`   | `/api/v1/tasks`     | Create an owned task (`201`)                |
+| `GET`    | `/api/v1/tasks`     | List/search/filter/sort owned tasks (`200`) |
+| `GET`    | `/api/v1/tasks/:id` | Retrieve an owned task (`200`)              |
+| `PATCH`  | `/api/v1/tasks/:id` | Partially update an owned task (`200`)      |
+| `DELETE` | `/api/v1/tasks/:id` | Delete an owned task (`204`)                |
+
+The API derives ownership only from the verified access-token subject. List queries, counts, reads, updates, and deletes all include the authenticated owner in their database condition. A missing task and another user's task both return the same `404` response.
+
+### Task data and validation
+
+- `title` is required on creation, trimmed, non-empty, and at most 120 characters.
+- `description` is optional or `null`, at most 2,000 characters.
+- `status` is `TODO`, `IN_PROGRESS`, or `DONE`; it defaults to `TODO`.
+- `priority` is `LOW`, `MEDIUM`, or `HIGH`; it defaults to `MEDIUM`.
+- `dueDate` is optional or `null` and must be an ISO 8601 datetime with a timezone. Past dates are valid. Responses serialize dates in UTC ISO 8601 form.
+- On PATCH, omitted fields remain unchanged; `description: null` and `dueDate: null` clear those fields. Other fields cannot be set to `null`. Empty updates and unknown fields—including `ownerId`, `createdAt`, and `updatedAt`—are rejected with `400`.
+- Due-date range boundaries are inclusive (`dueFrom` uses `>=`; `dueTo` uses `<=`). Tasks without a due date are excluded when a due-date filter is applied.
+- Deleting a user cascades to that user's tasks. API users cannot alter ownership.
+
+Create a task:
+
+```http
+POST /api/v1/tasks
+Authorization: Bearer <access-token>
+Content-Type: application/json
+```
+
+```json
+{
+  "title": "Prepare release",
+  "description": "Review the release checklist",
+  "priority": "HIGH",
+  "dueDate": "2026-12-15T17:00:00-05:00"
+}
+```
+
+The response contains the public task representation (no owner or credential fields):
+
+```json
+{
+  "id": "50c1c462-4422-4c73-b9f5-3ab3c9f9e3ce",
+  "title": "Prepare release",
+  "description": "Review the release checklist",
+  "status": "TODO",
+  "priority": "HIGH",
+  "dueDate": "2026-12-15T22:00:00.000Z",
+  "createdAt": "2026-12-09T20:00:00.000Z",
+  "updatedAt": "2026-12-09T20:00:00.000Z"
+}
+```
+
+List responses use `{ "items": [], "page": 1, "pageSize": 20, "totalItems": 0, "totalPages": 0 }`. Query parameters are:
+
+| Parameter          | Meaning                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `page`             | Positive integer, default `1`                                                                                               |
+| `pageSize`         | Positive integer, default `20`, maximum `100`                                                                               |
+| `search`           | Trimmed text up to 120 characters; case-insensitive match in title or description. `%`, `_`, and `\` are treated literally. |
+| `status`           | Exact status enum filter                                                                                                    |
+| `priority`         | Exact priority enum filter                                                                                                  |
+| `dueFrom`, `dueTo` | Inclusive ISO datetime bounds; `dueFrom` cannot be after `dueTo`                                                            |
+| `sortBy`           | `createdAt`, `updatedAt`, `dueDate`, `title`, `priority`, or `status`                                                       |
+| `sortOrder`        | `asc` or `desc`                                                                                                             |
+
+The default sort is `createdAt` descending. Every ordering adds `id` ascending as a deterministic tie-breaker. Null due dates sort last in either direction. Enum values sort by the order documented above. Pagination uses database-side count and bounded offset (maximum offset 100,000); filters and search are applied identically to the item and count queries.
+
+Example:
+
+```http
+GET /api/v1/tasks?page=2&pageSize=10&search=release&status=TODO&priority=HIGH&dueFrom=2026-12-01T00%3A00%3A00Z&sortBy=dueDate&sortOrder=asc
+Authorization: Bearer <access-token>
+```
+
+Migrations are managed through Prisma. To create and apply a task schema change locally, use `npm run prisma:migrate:dev --workspace=@task-management/api -- --name descriptive_change`; deploy committed migrations with `npm run prisma:migrate:deploy`. Never reset either database or use `prisma db push` in place of migrations.
+
 Access tokens use HS256 and validate issuer, audience, subject, issued-at, and expiry claims. The default access lifetime is 15 minutes; the refresh session's absolute lifetime defaults to seven days. Passwords are hashed with Argon2id (19,456 KiB memory, two iterations, parallelism one). Registration and login share an in-memory per-process rate limit (10 requests per 15 minutes by default). Counters reset on process restart and are not shared across replicas; before deploying multiple API instances, configure a shared rate-limit store. This milestone does not provide a global multi-instance limit. The integration-test process raises its own test-only limit; application defaults remain unchanged. Set `TRUST_PROXY_HOPS` only to match the trusted proxy topology. Logging out revokes refresh sessions, but already-issued access tokens remain usable until their short expiry.
 
 Readiness performs a lightweight database query:
@@ -240,7 +324,7 @@ npm run format:check
 npm run build
 ```
 
-`npm test` runs unit and API tests without connecting to PostgreSQL. `npm run test:integration` requires the Compose database and the separate test database above. Integration tests use only `TEST_DATABASE_URL`; a safety check aborts if it is missing, remote, not suffixed `_test`, or identical to the development database. The PostgreSQL-backed authentication tests write only synthetic accounts to that isolated database and clean them up after the suite. The CI workflow starts an isolated PostgreSQL service and runs the committed migrations against its test database.
+`npm test` runs unit and API tests without connecting to PostgreSQL. `npm run test:integration` requires the Compose database and the separate test database above. Integration tests use only `TEST_DATABASE_URL`; a safety check aborts if it is missing, remote, not suffixed `_test`, or identical to the development database. PostgreSQL-backed authentication and task tests create synthetic users and tasks only in that isolated database and clean up their own fixtures. The CI workflow starts an isolated PostgreSQL service and deploys all committed migrations against its test database before integration tests.
 
 ## Troubleshooting
 
@@ -252,6 +336,7 @@ npm run build
 - **API refuses to start due to auth configuration:** generate distinct `ACCESS_TOKEN_SECRET` and `CSRF_SECRET` values and set them in the ignored root `.env`; do not use the example placeholders as production secrets.
 - **Repeated authentication requests return HTTP 429:** wait for the configured rate-limit window or adjust `AUTH_RATE_LIMIT_MAX` for local development. The default limiter is in-memory and per process.
 - **Readiness returns HTTP 503:** check the PostgreSQL service health, host port, credentials, database name, and `DATABASE_URL`. The response intentionally does not expose internal database errors.
+- **Search or deep pagination is slow:** task search currently uses case-insensitive substring matching and offset pagination. The API caps offsets at 100,000; consider PostgreSQL trigram indexes or cursor pagination if production scale and measured query plans justify them.
 
 ## Available scripts
 
@@ -263,7 +348,7 @@ npm run build
 | `npm run prisma:validate`       | Validate Prisma schema and configuration         |
 | `npm run prisma:generate`       | Generate Prisma Client                           |
 | `npm run prisma:migrate:dev`    | Create/apply a development migration             |
-| `npm run prisma:migrate:deploy` | Apply committed migrations                       |
+| `npm run prisma:migrate:deploy` | Apply all committed migrations                   |
 | `npm run prisma:migrate:status` | Check migration status                           |
 | `npm test`                      | Run unit and API tests                           |
 | `npm run test:integration`      | Run PostgreSQL integration tests with safeguards |
