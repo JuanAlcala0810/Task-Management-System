@@ -19,6 +19,8 @@ Browser
 
 The web app and API remain independent workspaces. `packages/contracts` provides shared Zod request/response schemas and inferred TypeScript types. The API uses a single reusable Prisma Client with the PostgreSQL driver adapter. The HTTP liveness check does not access the database; readiness executes `SELECT 1`.
 
+The production container serves the compiled web application and `/api` from the same Express origin. Hashed assets receive immutable caching, HTML remains revalidatable, and unknown API paths always return JSON rather than the SPA shell.
+
 ### Database decisions
 
 - Prisma ORM and Prisma Client are pinned to **7.10.1** and use Prisma's `prisma-client` generator, an explicit output directory, and `prisma.config.ts`.
@@ -40,7 +42,7 @@ The web app and API remain independent workspaces. `packages/contracts` provides
 | Shared contracts | Zod, TypeScript                                                                           |
 | UI               | Radix UI, Lucide                                                                          |
 | Quality          | ESLint, Prettier, Vitest, React Testing Library, Supertest, Playwright                    |
-| CI               | GitHub Actions with an isolated PostgreSQL service                                        |
+| CI               | GitHub Actions with an isolated PostgreSQL service and production-container build         |
 
 ## Repository structure
 
@@ -74,7 +76,10 @@ The web app and API remain independent workspaces. `packages/contracts` provides
 │           └── lib/             # API transport and query-client configuration
 ├── packages/
 │   └── contracts/src/            # Shared auth, task, and health schemas/types
+├── docs/                          # Deployment and portfolio documentation
 ├── .env.example
+├── .dockerignore
+├── Dockerfile
 ├── compose.yaml
 ├── playwright.config.ts
 └── package.json
@@ -99,7 +104,8 @@ The example file uses safe local-only credentials. `.env` and other environment 
 | Variable                    | Local example                                                               | Purpose                                                |
 | --------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
 | `NODE_ENV`                  | `development`                                                               | API runtime environment                                |
-| `API_PORT`                  | `3001`                                                                      | Express listening port                                 |
+| `PORT`                      | Provider-assigned; takes precedence when set                                | Host-injected Express listening port                   |
+| `API_PORT`                  | `3001`                                                                      | Local fallback listening port                          |
 | `WEB_ORIGIN`                | `http://localhost:5173`                                                     | Allowed web origin                                     |
 | `POSTGRES_DB`               | `task_management`                                                           | Development database created by Compose                |
 | `POSTGRES_USER`             | `task_app`                                                                  | Local database role                                    |
@@ -200,6 +206,41 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests 
 The public landing page does not require a running API. Registration, login, and authenticated task workflows require the API, PostgreSQL, and applied Prisma migrations.
 
 The authenticated workspace includes an overview, task list with search/filters/sort/pagination, task detail, and create/edit/delete workflows. Task data is cached per authenticated user and cleared on logout or account changes.
+
+## Production container
+
+The root `Dockerfile` builds the frontend, API, and shared contracts in a multi-stage Node 24 image. The runtime stage contains production dependencies only, runs as the unprivileged `node` user, and includes a liveness health check. `.dockerignore` excludes environment files, dependencies, generated Prisma Client source, local reports, and build outputs from the build context. The build uses a non-routable placeholder database URL only to generate Prisma Client; no database connection or secret is used during image construction.
+
+Build the application image and the separate one-off migration image:
+
+```powershell
+docker build -t task-management-system:local .
+docker build --target migrate -t task-management-migrate:local .
+```
+
+Provide production environment values through the hosting platform's secret/environment manager, not through the image or source control. Required values include `DATABASE_URL`, an exact HTTPS `WEB_ORIGIN`, and distinct randomly generated `ACCESS_TOKEN_SECRET` and `CSRF_SECRET` values. `PORT` is honored when assigned by the host; otherwise `API_PORT` defaults to `3001`. Set `TRUST_PROXY_HOPS` only to match the trusted TLS-terminating proxy topology. Terminate HTTPS at the platform or trusted reverse proxy; production startup rejects non-HTTPS web origins.
+
+Apply committed migrations as a one-off release step before starting the new application version. The migration job needs only the target production `DATABASE_URL`; it does not need the application's token-signing secrets:
+
+```powershell
+docker run --rm --env-file .env.migrate task-management-migrate:local
+```
+
+The untracked `.env.migrate` file should contain only `DATABASE_URL`; never paste credentials into shell history or commit the file. The migration image applies only committed migrations with `prisma migrate deploy`; application startup does not mutate the database schema.
+
+To run the application image locally, use a `DATABASE_URL` that is reachable from inside the container (container `localhost` is not the host machine):
+
+```powershell
+docker run --rm --name task-management-system `
+  -p 127.0.0.1:3001:3001 `
+  --env-file .env.production `
+  -e PORT=3001 `
+  task-management-system:local
+```
+
+The container serves deep links such as `/login` and `/app/tasks` from the SPA, returns JSON 404 responses for unknown `/api` paths, and does not return the SPA document for missing assets. Production deployment, TLS configuration, and provider-specific operations remain the operator's responsibility.
+
+See the provider-neutral [deployment guide](./docs/deployment.md) for release sequencing, health probes, proxy configuration, and operational limitations.
 
 ## Frontend bundle performance
 
